@@ -1,6 +1,9 @@
 import {
   AlertTriangle,
+  CheckCircle2,
   Clock,
+  Download,
+  Info,
   Lock,
   RefreshCw,
   Search,
@@ -19,6 +22,7 @@ import {
   type PlayerBundle,
   type SearchPlayerResult,
 } from './services/opendota'
+import { exportCardToPng } from './utils/exportCard'
 
 function getInitials(name: string): string {
   const cleaned = name.trim()
@@ -50,9 +54,10 @@ function SuggestionAvatar({
   src: string | null
   name: string
 }) {
-  const [failed, setFailed] = useState(false)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const isBroken = !src || failedSrc === src
 
-  if (!src || failed) {
+  if (isBroken) {
     return (
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-cyan-500/15 text-xs font-semibold text-cyan-200">
         {getInitials(name)}
@@ -65,7 +70,7 @@ function SuggestionAvatar({
       src={src}
       alt=""
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
       className="h-9 w-9 shrink-0 rounded-full border border-white/15 object-cover"
     />
   )
@@ -119,6 +124,11 @@ function App() {
 
   const [loadingProfile, setLoadingProfile] = useState(false)
   const [error, setError] = useState<OpenDotaError | null>(null)
+  const [exportingPng, setExportingPng] = useState(false)
+  const [exportNotice, setExportNotice] = useState<{
+    type: 'success' | 'info' | 'error'
+    message: string
+  } | null>(null)
 
   const searchContainerRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
@@ -161,8 +171,6 @@ function App() {
   useEffect(() => {
     const trimmed = query.trim()
     if (trimmed.length < 2) {
-      setSuggestions([])
-      setSearchLoading(false)
       return
     }
 
@@ -194,6 +202,7 @@ function App() {
     async (accountId: number, forceRefresh = false) => {
       setDropdownOpen(false)
       setError(null)
+      setExportNotice(null)
       setLoadingProfile(true)
       setActiveAccountId(accountId)
 
@@ -273,6 +282,38 @@ function App() {
     }
   }
 
+  const handleExportPng = async () => {
+    if (!cardRef.current || !bundle || exportingPng) return
+    setExportingPng(true)
+    setExportNotice(null)
+
+    try {
+      const playerName =
+        bundle.player.profile?.personaname || `player-${bundle.accountId}`
+      const result = await exportCardToPng(cardRef.current, playerName)
+
+      if (result.usedCorsFallback) {
+        setExportNotice({
+          type: 'info',
+          message: `Image enregistrée (${result.filename}). Certaines images Steam protégées par CORS ont été remplacées automatiquement par leurs badges d'initiales.`,
+        })
+      } else {
+        setExportNotice({
+          type: 'success',
+          message: `DotaFolio téléchargé (${result.filename}).`,
+        })
+      }
+    } catch {
+      setExportNotice({
+        type: 'error',
+        message:
+          "Impossible de générer l'image PNG sur ce navigateur. Réessaie dans un instant.",
+      })
+    } finally {
+      setExportingPng(false)
+    }
+  }
+
   return (
     <div className="min-h-screen text-slate-100">
       <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
@@ -312,7 +353,15 @@ function App() {
                   id="player-search"
                   type="search"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    const nextValue = e.target.value
+                    setQuery(nextValue)
+                    if (nextValue.trim().length < 2) {
+                      setSuggestions([])
+                      setSearchLoading(false)
+                      setDropdownOpen(false)
+                    }
+                  }}
                   onFocus={() => {
                     if (suggestions.length > 0) setDropdownOpen(true)
                   }}
@@ -488,9 +537,53 @@ function App() {
         {/* Loading Skeleton */}
         {loadingProfile && <BundleSkeleton />}
 
-        {/* DotaFolio Card */}
+        {/* DotaFolio Card & Export Actions */}
         {!loadingProfile && bundle && (
-          <DotaFolioCard ref={cardRef} bundle={bundle} heroesMap={heroesMap} />
+          <div className="flex flex-col items-center gap-4">
+            <DotaFolioCard ref={cardRef} bundle={bundle} heroesMap={heroesMap} />
+
+            <div className="flex w-full max-w-4xl flex-col items-center gap-3 sm:flex-row sm:justify-between">
+              <div className="min-h-6 flex-1" role="status" aria-live="polite">
+                {exportNotice && (
+                  <p
+                    className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs ${
+                      exportNotice.type === 'success'
+                        ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200'
+                        : exportNotice.type === 'info'
+                          ? 'border-cyan-400/35 bg-cyan-500/10 text-cyan-200'
+                          : 'border-rose-400/35 bg-rose-500/10 text-rose-200'
+                    }`}
+                  >
+                    {exportNotice.type === 'success' ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    ) : exportNotice.type === 'info' ? (
+                      <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{exportNotice.message}</span>
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExportPng}
+                disabled={exportingPng}
+                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-5 py-3 font-display text-sm font-semibold text-emerald-200 shadow-lg shadow-emerald-950/30 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Download
+                  className={`h-4 w-4 ${exportingPng ? 'animate-bounce' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {exportingPng
+                    ? 'Génération PNG...'
+                    : 'Télécharger mon DotaFolio (PNG)'}
+                </span>
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Empty State */}

@@ -35,7 +35,7 @@ const RANK_MEDALS: Record<number, string> = {
 
 const ROMAN_STARS = ['', 'I', 'II', 'III', 'IV', 'V'] as const
 
-export function formatRankTier(
+function formatRankTier(
   rankTier: number | null,
   leaderboardRank?: number | null,
 ): string {
@@ -53,7 +53,7 @@ export function formatRankTier(
   return roman ? `${medal} ${roman}` : medal
 }
 
-export function isMatchWin(match: RecentMatch): boolean {
+function isMatchWin(match: RecentMatch): boolean {
   return (match.player_slot < 128) === match.radiant_win
 }
 
@@ -122,7 +122,6 @@ function SafeMediaImage({
     <img
       src={src}
       alt={alt}
-      crossOrigin="anonymous"
       referrerPolicy="no-referrer"
       data-export-fallback={initials}
       onError={() => setFailedSrc(src)}
@@ -510,6 +509,21 @@ export const DotaFolioCard = forwardRef<HTMLElement, DotaFolioCardProps>(
             wordcloud={bundle.wordcloud}
             recentMatches={bundle.recentMatches}
           />
+
+          {/* Discreet Card Footer */}
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-[11px] text-slate-400">
+            <span className="font-display font-medium text-slate-300/90">
+              DotaFolio • Données OpenDota API
+            </span>
+            <span>
+              Généré le{' '}
+              {new Intl.DateTimeFormat('fr-FR', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              }).format(new Date(bundle.fetchedAt))}
+            </span>
+          </footer>
         </div>
       </article>
     )
