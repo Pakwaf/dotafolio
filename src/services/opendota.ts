@@ -1,7 +1,8 @@
 const BASE_URL = 'https://api.opendota.com/api'
-const STEAM_CDN_BASE = 'https://cdn.cloudflare.steamstatic.com'
+const STEAM_CLOUDFLARE_CDN = 'https://cdn.cloudflare.steamstatic.com'
+const STEAM_AKAMAI_CDN = 'https://cdn.akamai.steamstatic.com'
 
-const CACHE_PREFIX = 'dotafolio_cache_v1:'
+const CACHE_PREFIX = 'dotafolio_cache_v2:'
 const STATIC_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
 const PLAYER_TTL_MS = 15 * 60 * 1000 // 15 minutes
 
@@ -34,7 +35,10 @@ export interface HeroInfo {
   hero_id: number
   name: string
   localized_name: string
+  imgPath: string
   imgUrl: string
+  fallbackImgUrl: string
+  corsImgUrl: string
   iconUrl: string
   roles: string[]
 }
@@ -155,8 +159,8 @@ interface CacheEntry<T> {
 }
 
 const FALLBACK_PRO_PLAYERS: DemoProPlayer[] = [
-  { account_id: 70388657, name: 'Dendi', team_name: 'B8' },
   { account_id: 94054712, name: 'Topson', team_name: 'Tundra' },
+  { account_id: 70388657, name: 'Dendi', team_name: 'B8' },
   { account_id: 105248644, name: 'Miracle-', team_name: 'Nigma Galaxy' },
   { account_id: 87278757, name: 'Puppey', team_name: 'Team Secret' },
 ]
@@ -219,14 +223,14 @@ async function fetchOpenDota<T>(path: string, signal?: AbortSignal): Promise<T> 
     }
     throw new OpenDotaError(
       'NETWORK',
-      "Impossible de joindre l'API OpenDota. Vérifie ta connexion internet puis réessaie.",
+      'Unable to reach the OpenDota API. Check your internet connection and try again.',
     )
   }
 
   if (response.status === 429) {
     throw new OpenDotaError(
       'RATE_LIMIT',
-      "Quota de l'API publique OpenDota atteint (HTTP 429). Patiente quelques instants avant de relancer une requête.",
+      'Public OpenDota API rate limit reached (HTTP 429). Please wait a moment before trying again.',
       429,
     )
   }
@@ -234,7 +238,7 @@ async function fetchOpenDota<T>(path: string, signal?: AbortSignal): Promise<T> 
   if (response.status === 404) {
     throw new OpenDotaError(
       'NOT_FOUND',
-      'Ressource introuvable sur OpenDota.',
+      'Resource not found on OpenDota.',
       404,
     )
   }
@@ -242,7 +246,7 @@ async function fetchOpenDota<T>(path: string, signal?: AbortSignal): Promise<T> 
   if (!response.ok) {
     throw new OpenDotaError(
       'NETWORK',
-      `Erreur OpenDota (HTTP ${response.status}). Réessaie dans quelques instants.`,
+      `OpenDota API returned an error (HTTP ${response.status}). Please try again shortly.`,
       response.status,
     )
   }
@@ -250,13 +254,29 @@ async function fetchOpenDota<T>(path: string, signal?: AbortSignal): Promise<T> 
   return (await response.json()) as T
 }
 
-function buildSteamAssetUrl(path?: string): string {
+function normalizeAssetPath(path?: string): string {
+  if (!path) return ''
+  // OpenDota /heroStats often appends a trailing "?" to hero.img (e.g. ".../invoker.png?")
+  const trimmed = path.trim().replace(/\?+$/, '')
+  if (!trimmed) return ''
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed
+  }
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+}
+
+function buildSteamAssetUrl(path: string, cdnBase: string): string {
   if (!path) return ''
   if (path.startsWith('http://') || path.startsWith('https://')) {
     return path
   }
-  const normalized = path.startsWith('/') ? path : `/${path}`
-  return `${STEAM_CDN_BASE}${normalized}`
+  return `${cdnBase}${path}`
+}
+
+export function buildCorsMirrorUrl(url: string): string {
+  if (!url || url.startsWith('data:') || url.startsWith('blob:')) return url
+  const stripped = url.replace(/^https?:\/\//, '')
+  return `https://wsrv.nl/?url=${encodeURIComponent(stripped)}`
 }
 
 export async function getHeroStats(
@@ -276,12 +296,20 @@ export async function getHeroStats(
   for (const hero of rawList) {
     const heroId = Number(hero.id)
     if (!Number.isFinite(heroId)) continue
+    const cleanImgPath = normalizeAssetPath(hero.img)
+    const cleanIconPath = normalizeAssetPath(hero.icon)
+    const primaryImgUrl = buildSteamAssetUrl(cleanImgPath, STEAM_CLOUDFLARE_CDN)
+    const fallbackImgUrl = buildSteamAssetUrl(cleanImgPath, STEAM_AKAMAI_CDN)
+
     heroMap[heroId] = {
       hero_id: heroId,
       name: hero.name,
       localized_name: hero.localized_name,
-      imgUrl: buildSteamAssetUrl(hero.img),
-      iconUrl: buildSteamAssetUrl(hero.icon),
+      imgPath: cleanImgPath,
+      imgUrl: primaryImgUrl,
+      fallbackImgUrl,
+      corsImgUrl: buildCorsMirrorUrl(primaryImgUrl),
+      iconUrl: buildSteamAssetUrl(cleanIconPath, STEAM_CLOUDFLARE_CDN),
       roles: Array.isArray(hero.roles) ? hero.roles : [],
     }
   }
@@ -383,7 +411,7 @@ export async function searchPlayers(
           {
             account_id: directPlayer.profile.account_id ?? accountId,
             personaname:
-              directPlayer.profile.personaname || `Joueur #${accountId}`,
+              directPlayer.profile.personaname || `Player #${accountId}`,
             avatarfull: directPlayer.profile.avatarfull ?? null,
             last_match_time: null,
           },
@@ -418,7 +446,7 @@ export async function searchPlayers(
     .slice(0, 8)
     .map((item) => ({
       account_id: item.account_id,
-      personaname: item.personaname || `Joueur #${item.account_id}`,
+      personaname: item.personaname || `Player #${item.account_id}`,
       avatarfull: item.avatarfull ?? null,
       last_match_time: item.last_match_time ?? null,
       similarity: item.similarity,
@@ -441,10 +469,7 @@ export async function getPlayerBundle(
 ): Promise<PlayerBundle> {
   const normalizedId = Number(accountId)
   if (!Number.isSafeInteger(normalizedId) || normalizedId <= 0) {
-    throw new OpenDotaError(
-      'NOT_FOUND',
-      'Identifiant Steam ID32 invalide.',
-    )
+    throw new OpenDotaError('NOT_FOUND', 'Invalid Steam ID32.')
   }
 
   const cacheKey = `player:${normalizedId}`
@@ -480,7 +505,7 @@ export async function getPlayerBundle(
   if (!player?.profile || totalGames === 0) {
     throw new OpenDotaError(
       'PRIVATE_OR_EMPTY',
-      'Profil privé ou aucune partie publique trouvée.',
+      'Private profile or no public matches found.',
     )
   }
 

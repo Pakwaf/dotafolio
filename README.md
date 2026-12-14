@@ -1,47 +1,47 @@
-# DotaFolio — Squad Wrapped & Sel-O-Mètre Dota 2
+# DotaFolio — Dota 2 Squad Wrapped & Salt-O-Meter
 
-> **Démo en ligne (GitHub Pages)** : [https://pakwaf.github.io/dotafolio/](https://pakwaf.github.io/dotafolio/)
+> **Live Demo (GitHub Pages):** [https://pakwaf.github.io/dotafolio/](https://pakwaf.github.io/dotafolio/)
 
-**DotaFolio** est une application web 100 % côté client qui génère instantanément une carte récapitulative (*Squad Wrapped*) et une analyse d'ambiance all-chat (*Sel-O-Mètre*) pour n'importe quel joueur Dota 2 public, directement à partir de l'API publique **OpenDota** — sans création de compte ni clé API.
+**DotaFolio** is a 100% client-side web application styled after the official Dota 2 Armory & Aegis aesthetic. It generates an instant **Squad Wrapped** profile card and **Salt-O-Meter** all-chat breakdown for any public Dota 2 player directly from the public **OpenDota API** — no login and no API key required.
 
-## Fonctionnalités
+## Features
 
-- **Recherche instantanée & Profils démo Pro** :
-  - Recherche par pseudo Steam (`/search`) avec suggestions enrichies (avatar, pseudo, date du dernier match) ou saisie directe d'un **Steam ID32** numérique.
-  - 4 boutons **Profil démo (Pro)** chargés dynamiquement depuis `/proPlayers` pour tester l'application en un clic.
-- **Carte DotaFolio complète** :
-  - **En-tête Profil** : avatar (avec fallback initiales), pseudo, badge de rang converti depuis `rank_tier` (ex. `62` → `Ancient II`, `80` → `Immortal`, `null` → `Non classé`), winrate global, total de parties, pastilles des 10 derniers matchs et série en cours.
-  - **Top 3 Héros** : portrait officiel, nom localisé, nombre de parties, winrate et badge humoristique (*Arme secrète*, *Valeur sûre*, *Plaisir coupable*).
-  - **Radar d'Escouade (Peers)** : identifie automatiquement **Le Carry Secret** (meilleur winrate en duo) et **Le Chat Noir** (pire winrate en duo) parmi les coéquipiers récurrents (`5+` parties ensemble, ou `2+` en repli), avec une carte dédiée **Loup Solitaire** pour les joueurs solo.
-- **Sel-O-Mètre & Fallback « Silence Radio »** :
-  - **Nuage de mots all-chat** (`my_word_counts`) filtrant les mots vides tout en conservant le lexique gaming court (`gg`, `wp`, `ez`, `ff`, `ty`, `gl`, `hf`, `bg`).
-  - **Jauge Fair-Play vs Salé (0 à 100 %)** avec titre automatique (*Moine Zen*, *Compétiteur Courtois*, *Épicé*, *Mine de Sel Certifiée*).
-  - **Fallback intelligent** : si les matchs du joueur ne sont pas assez parsés (< 3 mots exploitables), affiche un bloc **Silence Radio (chat non parsé)** accompagné d'un **Archétype de jeu** (*Marathonien*, *Bagarreur*, *Fantôme*, *Speedrunner*...) calculé depuis les derniers matchs (KDA moyen, durée moyenne, morts moyennes).
-- **Export PNG haute définition (CORS-safe)** :
-  - Téléchargement en un clic (`dotafolio-{pseudo}.png`) en haute résolution (`pixelRatio: 2`) grâce à `html-to-image`.
-  - Si des images Steam externes bloquent le canvas par politique CORS, l'export relance automatiquement en remplaçant les images bloquées par des badges d'initiales assortis et informe discrètement l'utilisateur.
+- **Instant Player Search & Pro Profiles**:
+  - Search by Steam persona name (`/search`) with rich suggestions (avatar, display name, last match activity) or enter a numeric **Steam ID32** directly.
+  - 4 **Try a Pro Profile** quick-load buttons fetched dynamically from `/proPlayers`.
+- **Dota 2 Armory-Inspired DotaFolio Card**:
+  - **Profile Header**: Steam avatar (with forged initials fallback), player name, medal badge converted from `rank_tier` (e.g. `62` → `Ancient II`, `80` → `Immortal`, `null` → `Unranked`), global winrate, total matches, last 10 match pills (`W`/`L`), and current win/loss streak.
+  - **Top 3 Signature Heroes**: official 16:9 horizontal hero portraits (Cloudflare + Akamai + CORS-safe fallback chain), localized hero names without awkward truncation, match count, winrate, and performance badges (*Signature Threat*, *Reliable Pick*, *Guilty Pleasure*).
+  - **Squad Radar (Peers)**: highlights your **Secret Carry** (highest duo winrate) and **Cursed Duo** (lowest duo winrate) among allies with `5+` matches together (gracefully relaxing to `2+`), or displays a **Lone Wolf** card for solo-queue warriors.
+- **Salt-O-Meter & Radio Silence Fallback**:
+  - **All-Chat Word Cloud** (`my_word_counts`) filtering out common stopwords while preserving short gaming terms (`gg`, `wp`, `ez`, `ff`, `ty`, `gl`, `hf`, `bg`).
+  - **Dota-Style Fair-Play vs Salty Gauge (0–100%)** with automatic temperament rank (*Zen Monk*, *Honorable Player*, *Getting Spicy*, *Certified Salt Mine*) and word counters.
+  - **Smart Unparsed Fallback**: if a player has fewer than 3 usable parsed all-chat words, displays **Radio Silence (No Parsed All-Chat)** along with a **Playstyle Archetype** (*Late-Game Grinder*, *Brawler*, *Ghost*, *Playmaker*, *Tempo Crusher*, etc.) derived from recent match KDA, average duration, and average deaths.
+- **Uncropped 2× Retina PNG Export (CORS-Safe)**:
+  - One-click download (`dotafolio-{player}.png`) captured from a dedicated zero-margin export frame with `pixelRatio: 2` and explicit `scrollWidth × scrollHeight` bounds so no border or text is ever clipped.
+  - Pre-inlines each accessible avatar and hero portrait individually into Data URLs before rendering, replacing only truly unreachable images with forged gold/obsidian badges.
 
-## Gestion du cache & quota OpenDota
+## OpenDota Caching & Rate Limit Handling
 
-L'API publique OpenDota impose une limite gratuite d'environ 60 requêtes/minute sans clé API. Pour préserver le quota et accélérer la navigation :
+The public OpenDota API allows roughly 60 requests/minute without an API key. To stay well within quota and keep navigation fast:
 
-- **Cache `localStorage` avec TTL** :
-  - **24 heures** pour les données de référence (`/heroStats` et `/proPlayers`).
-  - **15 minutes** par `account_id` pour le bundle joueur (`/players/{id}`, `/wl`, `/heroes`, `/peers`, `/recentMatches`, `/wordcloud`).
-- **Bouton « Rafraîchir »** : contourne le cache (`forceRefresh`) pour forcer un nouvel appel API.
-- **Robustesse** :
-  - Détection dédiée des réponses **HTTP 429** (rate limit) avec bandeau d'alerte clair.
-  - Détection des profils privés ou vides avec guide pour activer **« Expose Public Match Data »** dans Dota 2 (*Paramètres → Social*).
+- **`localStorage` TTL Caching**:
+  - **24 hours** for static reference endpoints (`/heroStats`, `/proPlayers`).
+  - **15 minutes** per `account_id` for player bundles (`/players/{id}`, `/wl`, `/heroes`, `/peers`, `/recentMatches`, `/wordcloud`).
+- **Refresh Data Button**: bypasses the local 15-minute cache (`forceRefresh`) to fetch fresh data on demand.
+- **Graceful Error States**:
+  - Dedicated **HTTP 429** rate-limit banner prompting the user to wait briefly.
+  - Automatic detection of private/empty profiles with instructions to enable **"Expose Public Match Data"** in Dota 2 (*Settings → Social*).
 
-## Stack technique
+## Tech Stack
 
 - **React 19** + **TypeScript** + **Vite**
 - **Tailwind CSS v4** (`@tailwindcss/vite`)
-- **Lucide React** (icônes)
-- **html-to-image** (export PNG haute définition)
-- **Polices** : Space Grotesk (titres, badges, KPIs) & Inter (corps de texte)
+- **Lucide React** (icons)
+- **html-to-image** (2× PNG card export)
+- **Typography**: `Cinzel` (epic Dota-inspired display headings) + `Barlow` / `Inter` (tabular-nums stats & UI)
 
-## Lancement en local
+## Local Development
 
 ```bash
 git clone https://github.com/Pakwaf/dotafolio.git
@@ -50,7 +50,7 @@ npm install
 npm run dev
 ```
 
-Build de production :
+Production build:
 
 ```bash
 npm run build

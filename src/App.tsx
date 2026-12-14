@@ -7,7 +7,7 @@ import {
   Lock,
   RefreshCw,
   Search,
-  Sparkles,
+  Shield,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DotaFolioCard } from './components/DotaFolioCard'
@@ -35,16 +35,16 @@ function getInitials(name: string): string {
 }
 
 function formatRelativeDate(isoDate: string | null): string {
-  if (!isoDate) return 'Dernier match inconnu'
+  if (!isoDate) return 'Last match unknown'
   const timestamp = Date.parse(isoDate)
-  if (Number.isNaN(timestamp)) return 'Dernier match inconnu'
+  if (Number.isNaN(timestamp)) return 'Last match unknown'
   const diffDays = Math.floor((Date.now() - timestamp) / (1000 * 60 * 60 * 24))
-  if (diffDays <= 0) return "Actif aujourd'hui"
-  if (diffDays === 1) return 'Actif hier'
-  if (diffDays < 30) return `Il y a ${diffDays} j`
+  if (diffDays <= 0) return 'Active today'
+  if (diffDays === 1) return 'Active yesterday'
+  if (diffDays < 30) return `${diffDays}d ago`
   const diffMonths = Math.floor(diffDays / 30)
-  if (diffMonths < 12) return `Il y a ${diffMonths} mois`
-  return `Il y a ${Math.floor(diffMonths / 12)} an(s)`
+  if (diffMonths < 12) return `${diffMonths}mo ago`
+  return `${Math.floor(diffMonths / 12)}y ago`
 }
 
 function SuggestionAvatar({
@@ -59,7 +59,7 @@ function SuggestionAvatar({
 
   if (isBroken) {
     return (
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-cyan-500/15 text-xs font-semibold text-cyan-200">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border border-[#c8a45d]/40 bg-[#171b22] font-display text-xs font-bold text-[#e5c57f]">
         {getInitials(name)}
       </span>
     )
@@ -69,9 +69,10 @@ function SuggestionAvatar({
     <img
       src={src}
       alt=""
+      crossOrigin="anonymous"
       referrerPolicy="no-referrer"
       onError={() => setFailedSrc(src)}
-      className="h-9 w-9 shrink-0 rounded-full border border-white/15 object-cover"
+      className="h-9 w-9 shrink-0 rounded-sm border border-[#c8a45d]/35 object-cover"
     />
   )
 }
@@ -79,33 +80,33 @@ function SuggestionAvatar({
 function BundleSkeleton() {
   return (
     <div
-      className="mx-auto w-full max-w-4xl animate-pulse rounded-3xl border border-white/15 bg-white/[0.04] p-6 sm:p-8"
+      className="mx-auto w-full max-w-[1040px] animate-pulse rounded-md border border-[#c8a45d]/20 bg-[#12151c] p-6 sm:p-8"
       aria-busy="true"
-      aria-label="Chargement du profil DotaFolio"
+      aria-label="Loading DotaFolio profile"
     >
       <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
-          <div className="h-16 w-16 rounded-2xl bg-white/10" />
+          <div className="h-20 w-20 rounded-sm bg-white/8" />
           <div className="space-y-2.5">
-            <div className="h-6 w-44 rounded-lg bg-white/10" />
-            <div className="h-4 w-28 rounded-md bg-white/10" />
+            <div className="h-6 w-48 rounded-sm bg-white/8" />
+            <div className="h-4 w-36 rounded-sm bg-white/8" />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:w-64">
-          <div className="h-16 rounded-2xl bg-white/10" />
-          <div className="h-16 rounded-2xl bg-white/10" />
+        <div className="grid grid-cols-2 gap-3 sm:w-72">
+          <div className="h-20 rounded-md bg-white/8" />
+          <div className="h-20 rounded-md bg-white/8" />
         </div>
       </div>
 
       <div className="mt-8 grid gap-4 md:grid-cols-3">
-        <div className="h-32 rounded-2xl bg-white/10" />
-        <div className="h-32 rounded-2xl bg-white/10" />
-        <div className="h-32 rounded-2xl bg-white/10" />
+        <div className="h-32 rounded-md bg-white/8" />
+        <div className="h-32 rounded-md bg-white/8" />
+        <div className="h-32 rounded-md bg-white/8" />
       </div>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
-        <div className="h-40 rounded-2xl bg-white/10" />
-        <div className="h-40 rounded-2xl bg-white/10" />
+        <div className="h-36 rounded-md bg-white/8" />
+        <div className="h-36 rounded-md bg-white/8" />
       </div>
     </div>
   )
@@ -132,12 +133,12 @@ function App() {
 
   const searchContainerRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
-  const cardRef = useRef<HTMLElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let cancelled = false
     Promise.all([
-      getHeroStats().catch(() => ({} as Record<number, HeroInfo>)),
+      getHeroStats().catch(() => ({}) as Record<number, HeroInfo>),
       getDemoProPlayers().catch((err: unknown) => {
         if (!cancelled && err instanceof OpenDotaError && err.code === 'RATE_LIMIT') {
           setError(err)
@@ -210,10 +211,15 @@ function App() {
         const [playerBundle, freshHeroes] = await Promise.all([
           getPlayerBundle(accountId, forceRefresh),
           Object.keys(heroesMap).length === 0
-            ? getHeroStats(forceRefresh).catch(() => ({} as Record<number, HeroInfo>))
+            ? getHeroStats(forceRefresh).catch(
+                () => ({}) as Record<number, HeroInfo>,
+              )
             : Promise.resolve(heroesMap),
         ])
-        if (Object.keys(freshHeroes).length > 0 && Object.keys(heroesMap).length === 0) {
+        if (
+          Object.keys(freshHeroes).length > 0 &&
+          Object.keys(heroesMap).length === 0
+        ) {
           setHeroesMap(freshHeroes)
         }
         setBundle(playerBundle)
@@ -225,7 +231,7 @@ function App() {
           setError(
             new OpenDotaError(
               'NETWORK',
-              'Une erreur inattendue est survenue lors du chargement du profil.',
+              'An unexpected error occurred while loading the player profile.',
             ),
           )
         }
@@ -236,7 +242,9 @@ function App() {
     [heroesMap],
   )
 
-  const handleSearchSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSearchSubmit = async (
+    event: React.FormEvent<HTMLFormElement>,
+  ) => {
     event.preventDefault()
     const trimmed = query.trim()
     if (!trimmed) return
@@ -270,7 +278,9 @@ function App() {
     }
   }
 
-  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleSearchKeyDown = (
+    event: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
     if (event.key === 'Enter') {
       event.preventDefault()
       if (event.nativeEvent.isComposing || event.keyCode === 229) {
@@ -295,19 +305,19 @@ function App() {
       if (result.usedCorsFallback) {
         setExportNotice({
           type: 'info',
-          message: `Image enregistrée (${result.filename}). Certaines images Steam protégées par CORS ont été remplacées automatiquement par leurs badges d'initiales.`,
+          message: `Saved ${result.filename}. ${result.replacedImagesCount} CORS-restricted image(s) were replaced with forged badges.`,
         })
       } else {
         setExportNotice({
           type: 'success',
-          message: `DotaFolio téléchargé (${result.filename}).`,
+          message: `DotaFolio downloaded (${result.filename}).`,
         })
       }
     } catch {
       setExportNotice({
         type: 'error',
         message:
-          "Impossible de générer l'image PNG sur ce navigateur. Réessaie dans un instant.",
+          'Unable to generate the PNG image in this browser. Please try again.',
       })
     } finally {
       setExportingPng(false)
@@ -315,25 +325,29 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen text-slate-100">
-      <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
+    <div className="min-h-screen text-[#e6e2d8]">
+      <div className="mx-auto flex max-w-6xl flex-col gap-7 px-4 py-8 sm:px-6 sm:py-11">
         {/* Header */}
         <header className="flex flex-col items-center text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-1 font-display text-xs font-medium text-emerald-300">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Squad Wrapped &amp; Sel-O-Mètre • API OpenDota</span>
+          <div className="inline-flex items-center gap-2 rounded-sm border border-[#c8a45d]/35 bg-[#171b22]/90 px-3.5 py-1 font-display text-[11px] font-bold tracking-[0.16em] text-[#e5c57f] uppercase">
+            <Shield className="h-3.5 w-3.5 text-[#c23c2a]" aria-hidden="true" />
+            <span>Squad Wrapped &amp; Salt-O-Meter • OpenDota API</span>
           </div>
-          <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-white sm:text-5xl">
-            Dota<span className="text-emerald-400">Folio</span>
+          <h1 className="mt-4 font-display text-4xl font-extrabold tracking-[0.12em] text-[#f4ede0] uppercase sm:text-5xl">
+            Dota<span className="text-[#c23c2a]">Folio</span>
           </h1>
-          <p className="mt-2 max-w-xl text-sm text-slate-400 sm:text-base">
-            Analyse instantanée de tes héros fétiches, de ton escouade et de ton niveau de sel en
-            all-chat — sans compte ni clé API.
+          <div
+            className="mt-3 h-px w-44 bg-gradient-to-r from-transparent via-[#c8a45d]/60 to-transparent"
+            aria-hidden="true"
+          />
+          <p className="mt-3 max-w-xl text-sm text-[#a8a49a] sm:text-base">
+            Instant Dota 2 profile breakdown: signature heroes, squad synergy, and
+            all-chat salt index — no login or API key required.
           </p>
         </header>
 
         {/* Search & Demo Controls */}
-        <section className="mx-auto w-full max-w-3xl rounded-2xl border border-white/15 bg-white/[0.04] p-4 backdrop-blur-md sm:p-5">
+        <section className="dota-panel mx-auto w-full max-w-3xl rounded-md border border-[#c8a45d]/25 p-4 sm:p-5">
           <div ref={searchContainerRef} className="relative">
             <form
               ref={formRef}
@@ -342,11 +356,11 @@ function App() {
               role="search"
             >
               <label htmlFor="player-search" className="sr-only">
-                Pseudo Dota 2 ou Steam ID32
+                Search by player name or Steam ID32
               </label>
               <div className="relative flex-1">
                 <Search
-                  className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#9a968c]"
                   aria-hidden="true"
                 />
                 <input
@@ -366,9 +380,9 @@ function App() {
                     if (suggestions.length > 0) setDropdownOpen(true)
                   }}
                   onKeyDown={handleSearchKeyDown}
-                  placeholder="Pseudo Steam ou ID32 numérique (ex: 94054712)..."
+                  placeholder="Search by player name or Steam ID32..."
                   autoComplete="off"
-                  className="w-full rounded-xl border border-white/15 bg-[#0d1322] py-3 pr-4 pl-10 text-sm text-white placeholder-slate-500 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20"
+                  className="w-full rounded-sm border border-white/15 bg-[#0b0d11] py-3 pr-4 pl-10 text-sm text-[#f4ede0] placeholder-[#6e6b63] outline-none transition focus:border-[#c8a45d]/70 focus:ring-2 focus:ring-[#c8a45d]/20"
                 />
               </div>
 
@@ -376,10 +390,10 @@ function App() {
                 <button
                   type="submit"
                   disabled={loadingProfile || !query.trim()}
-                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-sm border border-[#e34b35]/60 bg-gradient-to-b from-[#d1432e] to-[#a82f1f] px-5 py-3 font-display text-xs font-bold tracking-[0.12em] text-[#fdf7f0] uppercase shadow-md transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
                 >
-                  <Search className="h-4 w-4" aria-hidden="true" />
-                  <span>Analyser</span>
+                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Analyze</span>
                 </button>
 
                 {activeAccountId !== null && (
@@ -387,14 +401,14 @@ function App() {
                     type="button"
                     onClick={() => loadPlayer(activeAccountId, true)}
                     disabled={loadingProfile}
-                    title="Forcer le rafraîchissement depuis OpenDota (contourne le cache 15 min)"
-                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3.5 py-3 text-sm font-medium text-slate-200 transition hover:border-cyan-400/40 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    title="Bypass the 15-minute local cache and fetch live OpenDota data"
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-sm border border-[#c8a45d]/35 bg-[#181c24] px-3.5 py-3 text-xs font-semibold tracking-wide text-[#e5c57f] transition hover:border-[#c8a45d]/70 hover:bg-[#1f2430] disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <RefreshCw
-                      className={`h-4 w-4 ${loadingProfile ? 'animate-spin' : ''}`}
+                      className={`h-3.5 w-3.5 ${loadingProfile ? 'animate-spin' : ''}`}
                       aria-hidden="true"
                     />
-                    <span className="hidden sm:inline">Rafraîchir</span>
+                    <span className="hidden sm:inline">Refresh Data</span>
                   </button>
                 )}
               </div>
@@ -403,17 +417,17 @@ function App() {
             {/* Suggestions Dropdown */}
             {dropdownOpen && (searchLoading || suggestions.length > 0) && (
               <div
-                className="absolute right-0 left-0 z-30 mt-2 overflow-hidden rounded-xl border border-white/15 bg-[#0e1526]/95 shadow-2xl backdrop-blur-xl"
+                className="absolute right-0 left-0 z-30 mt-2 overflow-hidden rounded-sm border border-[#c8a45d]/35 bg-[#11151d] shadow-2xl"
                 role="listbox"
-                aria-label="Suggestions de joueurs"
+                aria-label="Player search suggestions"
               >
                 {searchLoading ? (
-                  <div className="flex items-center gap-2 px-4 py-3 text-xs text-slate-400">
-                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-cyan-400" />
-                    <span>Recherche sur OpenDota...</span>
+                  <div className="flex items-center gap-2 px-4 py-3 text-xs text-[#9a968c]">
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#c8a45d]" />
+                    <span>Searching OpenDota...</span>
                   </div>
                 ) : (
-                  <ul className="divide-y divide-white/10">
+                  <ul className="divide-y divide-white/8">
                     {suggestions.map((player) => (
                       <li key={player.account_id}>
                         <button
@@ -422,17 +436,17 @@ function App() {
                             setQuery(player.personaname)
                             void loadPlayer(player.account_id)
                           }}
-                          className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition hover:bg-white/10"
+                          className="flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition hover:bg-[#1a1f2a]"
                         >
                           <SuggestionAvatar
                             src={player.avatarfull}
                             name={player.personaname}
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-medium text-white">
+                            <p className="truncate text-sm font-semibold text-[#f4ede0]">
                               {player.personaname}
                             </p>
-                            <p className="text-xs text-slate-400">
+                            <p className="text-xs tabular-nums text-[#8e8a80]">
                               ID {player.account_id} •{' '}
                               {formatRelativeDate(player.last_match_time)}
                             </p>
@@ -446,17 +460,17 @@ function App() {
             )}
           </div>
 
-          {/* Demo Pro Players */}
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-slate-400">
-              Profil démo (Pro) :
+          {/* Demo Pro Profiles */}
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/8 pt-3.5">
+            <span className="text-xs font-semibold tracking-wide text-[#9a968c]">
+              Try a Pro Profile:
             </span>
             {demoPros.length === 0 ? (
               <div className="flex gap-2">
                 {[0, 1, 2, 3].map((i) => (
                   <span
                     key={i}
-                    className="h-7 w-24 animate-pulse rounded-lg bg-white/10"
+                    className="h-7 w-24 animate-pulse rounded-sm bg-white/8"
                   />
                 ))}
               </div>
@@ -472,15 +486,15 @@ function App() {
                       void loadPlayer(pro.account_id)
                     }}
                     disabled={loadingProfile}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-sm border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
                       isSelected
-                        ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                        : 'border-white/10 bg-white/5 text-slate-200 hover:border-cyan-400/40 hover:bg-white/10'
+                        ? 'border-[#c8a45d]/70 bg-[#c8a45d]/18 text-[#f0d599]'
+                        : 'border-white/12 bg-[#141821] text-[#d6d2c7] hover:border-[#c8a45d]/45 hover:bg-[#1b202c]'
                     }`}
                   >
                     <span>{pro.name}</span>
                     {pro.team_name && (
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[10px] font-medium text-[#8e8a80]">
                         {pro.team_name}
                       </span>
                     )}
@@ -495,36 +509,34 @@ function App() {
         {error && (
           <div
             role="alert"
-            className={`mx-auto w-full max-w-3xl rounded-2xl border p-4 sm:p-5 ${
+            className={`mx-auto w-full max-w-3xl rounded-md border p-4 sm:p-5 ${
               error.code === 'RATE_LIMIT'
-                ? 'border-amber-400/40 bg-amber-500/10 text-amber-100'
-                : error.code === 'PRIVATE_OR_EMPTY'
-                  ? 'border-rose-400/40 bg-rose-500/10 text-rose-100'
-                  : 'border-rose-400/30 bg-rose-500/10 text-rose-100'
+                ? 'border-[#c8a45d]/50 bg-[#c8a45d]/10 text-[#f2dfb3]'
+                : 'border-[#e34b35]/50 bg-[#c23c2a]/14 text-[#f7c5be]'
             }`}
           >
             <div className="flex items-start gap-3">
               {error.code === 'RATE_LIMIT' ? (
-                <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+                <Clock className="mt-0.5 h-5 w-5 shrink-0 text-[#e5c57f]" />
               ) : error.code === 'PRIVATE_OR_EMPTY' ? (
-                <Lock className="mt-0.5 h-5 w-5 shrink-0 text-rose-300" />
+                <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#e34b35]" />
               ) : (
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-300" />
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#e34b35]" />
               )}
               <div className="space-y-1 text-sm">
-                <p className="font-semibold">
+                <p className="font-display font-bold tracking-wide">
                   {error.code === 'RATE_LIMIT'
-                    ? 'Limite de requêtes OpenDota atteinte (HTTP 429)'
+                    ? 'OpenDota Rate Limit Reached (HTTP 429)'
                     : error.code === 'PRIVATE_OR_EMPTY'
-                      ? 'Profil privé ou aucune partie publique détectée'
-                      : 'Erreur de chargement'}
+                      ? 'Private Profile or No Public Matches Found'
+                      : 'Failed to Load Profile'}
                 </p>
                 {error.code === 'PRIVATE_OR_EMPTY' ? (
-                  <p className="text-rose-200/90">
-                    OpenDota ne peut pas lire l&apos;historique de ce compte. Dans Dota 2, ouvre{' '}
-                    <strong>Paramètres → Social</strong> puis coche{' '}
-                    <strong>&laquo; Expose Public Match Data &raquo;</strong> (Exposer les données
-                    publiques de match), puis joue une partie ou rafraîchis sur OpenDota.
+                  <p className="text-[#f0cfc9]">
+                    OpenDota cannot read this account&apos;s match history. In
+                    Dota 2, open <strong>Settings → Social</strong> and enable{' '}
+                    <strong>&ldquo;Expose Public Match Data&rdquo;</strong>,
+                    then play a match or refresh your profile on OpenDota.
                   </p>
                 ) : (
                   <p className="opacity-90">{error.message}</p>
@@ -542,24 +554,30 @@ function App() {
           <div className="flex flex-col items-center gap-4">
             <DotaFolioCard ref={cardRef} bundle={bundle} heroesMap={heroesMap} />
 
-            <div className="flex w-full max-w-4xl flex-col items-center gap-3 sm:flex-row sm:justify-between">
+            <div className="mx-auto flex w-full max-w-[1040px] flex-col items-center gap-3 px-6 sm:flex-row sm:justify-between sm:px-8">
               <div className="min-h-6 flex-1" role="status" aria-live="polite">
                 {exportNotice && (
                   <p
-                    className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs ${
+                    className={`inline-flex items-center gap-2 rounded-sm border px-3.5 py-2 text-xs font-medium ${
                       exportNotice.type === 'success'
-                        ? 'border-emerald-400/35 bg-emerald-500/10 text-emerald-200'
+                        ? 'border-[#58a85c]/45 bg-[#58a85c]/14 text-[#9ae09e]'
                         : exportNotice.type === 'info'
-                          ? 'border-cyan-400/35 bg-cyan-500/10 text-cyan-200'
-                          : 'border-rose-400/35 bg-rose-500/10 text-rose-200'
+                          ? 'border-[#c8a45d]/45 bg-[#c8a45d]/14 text-[#ebd29a]'
+                          : 'border-[#e34b35]/45 bg-[#c23c2a]/16 text-[#f5a195]'
                     }`}
                   >
                     {exportNotice.type === 'success' ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <CheckCircle2
+                        className="h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
                     ) : exportNotice.type === 'info' ? (
                       <Info className="h-4 w-4 shrink-0" aria-hidden="true" />
                     ) : (
-                      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <AlertTriangle
+                        className="h-4 w-4 shrink-0"
+                        aria-hidden="true"
+                      />
                     )}
                     <span>{exportNotice.message}</span>
                   </p>
@@ -570,7 +588,7 @@ function App() {
                 type="button"
                 onClick={handleExportPng}
                 disabled={exportingPng}
-                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-5 py-3 font-display text-sm font-semibold text-emerald-200 shadow-lg shadow-emerald-950/30 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-sm border border-[#c8a45d]/60 bg-gradient-to-b from-[#2a2419] to-[#1a1610] px-5 py-3 font-display text-xs font-bold tracking-[0.12em] text-[#e5c57f] uppercase shadow-lg transition hover:border-[#e5c57f] hover:brightness-115 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Download
                   className={`h-4 w-4 ${exportingPng ? 'animate-bounce' : ''}`}
@@ -578,8 +596,8 @@ function App() {
                 />
                 <span>
                   {exportingPng
-                    ? 'Génération PNG...'
-                    : 'Télécharger mon DotaFolio (PNG)'}
+                    ? 'Generating PNG...'
+                    : 'Download DotaFolio (PNG)'}
                 </span>
               </button>
             </div>
@@ -588,11 +606,13 @@ function App() {
 
         {/* Empty State */}
         {!loadingProfile && !bundle && !error && (
-          <div className="mx-auto w-full max-w-2xl rounded-2xl border border-dashed border-white/15 bg-white/[0.02] p-8 text-center">
-            <p className="text-sm text-slate-300">
-              Recherche ton pseudo Steam, colle ton ID32 ou clique sur un{' '}
-              <span className="font-medium text-emerald-300">Profil démo (Pro)</span> ci-dessus
-              pour générer ton DotaFolio.
+          <div className="mx-auto w-full max-w-2xl rounded-md border border-dashed border-[#c8a45d]/25 bg-[#12151c]/70 p-8 text-center">
+            <p className="text-sm text-[#a8a49a]">
+              Search by player name, paste a numeric Steam ID32, or click{' '}
+              <span className="font-semibold text-[#e5c57f]">
+                Try a Pro Profile
+              </span>{' '}
+              above to forge your DotaFolio.
             </p>
           </div>
         )}

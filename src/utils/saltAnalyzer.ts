@@ -9,7 +9,7 @@ export interface CloudWord {
   weight: number // 0..1 normalized for proportional font sizing
 }
 
-export type SaltTone = 'zen' | 'courteous' | 'spicy' | 'saltmine'
+export type SaltTone = 'zen' | 'honorable' | 'spicy' | 'saltmine'
 
 export interface SaltAnalysis {
   hasEnoughWords: boolean
@@ -81,7 +81,7 @@ const SALTY_WORDS = new Set([
 ])
 
 const STOP_WORDS = new Set([
-  // English common stopwords
+  // Common English stopwords
   'the',
   'and',
   'you',
@@ -134,7 +134,7 @@ const STOP_WORDS = new Set([
   'when',
   'where',
   'really',
-  // French common stopwords
+  // Common French stopwords
   'les',
   'des',
   'que',
@@ -193,16 +193,16 @@ function classifyWord(token: string): WordCategory {
 }
 
 function getSaltProfile(score: number): { title: string; tone: SaltTone } {
-  if (score <= 20) {
-    return { title: 'Moine Zen', tone: 'zen' }
+  if (score < 20) {
+    return { title: 'Zen Monk', tone: 'zen' }
   }
   if (score <= 45) {
-    return { title: 'Compétiteur Courtois', tone: 'courteous' }
+    return { title: 'Honorable Player', tone: 'honorable' }
   }
   if (score <= 70) {
-    return { title: 'Épicé', tone: 'spicy' }
+    return { title: 'Getting Spicy', tone: 'spicy' }
   }
-  return { title: 'Mine de Sel Certifiée', tone: 'saltmine' }
+  return { title: 'Certified Salt Mine', tone: 'saltmine' }
 }
 
 export function computeFallbackArchetype(
@@ -210,9 +210,9 @@ export function computeFallbackArchetype(
 ): PlaystyleArchetype {
   if (recentMatches.length === 0) {
     return {
-      title: 'Stratège Discret',
+      title: 'Enigmatic Strategist',
       tagline:
-        'Peu de données récentes publiques, mais une présence énigmatique sur les lanes.',
+        'Few public recent matches available, keeping an aura of mystery across the lanes.',
       avgKda: 0,
       avgDurationMin: 0,
       avgDeaths: 0,
@@ -244,30 +244,30 @@ export function computeFallbackArchetype(
   const avgKills = totalKills / count
   const avgAssists = totalAssists / count
 
-  let title = 'Tacticien Silencieux'
+  let title = 'Silent Tactician'
   let tagline =
-    'Un jeu posé et discipliné : laisse ses rotations parler à sa place.'
+    'Disciplined and composed — lets map movements and objectives speak louder than all-chat.'
 
   if (avgDurationMin >= 44) {
-    title = 'Marathonien'
+    title = 'Late-Game Grinder'
     tagline =
-      'Spécialiste des parties épiques en late-game où chaque buyback fait basculer la game.'
+      'Thrives in marathon high-ground sieges where every buyback and Tier 5 neutral counts.'
   } else if (avgDeaths <= 4.5 && avgKda >= 4.0) {
-    title = 'Fantôme'
+    title = 'Ghost'
     tagline =
-      "Insaisissable sur la carte : frappe chirurgicale, très peu de morts offertes à l'ennemi."
+      'Untouchable positioning — surgical impact across the map while starving enemies of kills.'
   } else if (avgKills + avgAssists >= 21 || avgDeaths >= 8) {
-    title = 'Bagarreur'
+    title = 'Brawler'
     tagline =
-      'Toujours au cœur des escarmouches : ne refuse jamais un teamfight, même à 1 contre 5.'
+      'Lives for chaotic skirmishes and never turns down a teamfight, win or lose.'
   } else if (avgAssists >= avgKills * 1.6 && avgAssists >= 10) {
-    title = "Chef d'Orchestre"
+    title = 'Playmaker'
     tagline =
-      'Généreux en assists et en contrôle : prépare le terrain pour faire briller son escouade.'
+      'Relentless setup and kill participation — orchestrates fights so the squad shines.'
   } else if (avgDurationMin <= 33) {
-    title = 'Speedrunner'
+    title = 'Tempo Crusher'
     tagline =
-      'Tempo ultra-rapide : pousse les objectifs et plie les matchs avant la 35e minute.'
+      'High-tempo snowballer who takes towers and closes out games before supports finish boots.'
   }
 
   return {
@@ -306,7 +306,7 @@ export function analyzeSalt(
       fairPlayHits: 0,
       saltyHits: 0,
       saltScore: 0,
-      saltTitle: 'Silence Radio',
+      saltTitle: 'Radio Silence',
       saltTone: 'zen',
       hasClassifiedHits: false,
       fallbackArchetype: computeFallbackArchetype(recentMatches),
