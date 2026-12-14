@@ -1,4 +1,4 @@
-import { toPng } from 'html-to-image'
+import { toBlob, toPng } from 'html-to-image'
 
 export interface ExportCardResult {
   filename: string
@@ -6,6 +6,24 @@ export interface ExportCardResult {
   replacedImagesCount: number
   width: number
   height: number
+}
+
+export interface CopyCardResult {
+  usedCorsFallback: boolean
+  replacedImagesCount: number
+}
+
+export class ClipboardCopyError extends Error {
+  public readonly reason: 'UNSUPPORTED' | 'DENIED' | 'RENDER_FAILED'
+
+  constructor(
+    reason: 'UNSUPPORTED' | 'DENIED' | 'RENDER_FAILED',
+    message: string,
+  ) {
+    super(message)
+    this.name = 'ClipboardCopyError'
+    this.reason = reason
+  }
 }
 
 export function sanitizeFilename(rawName: string): string {
@@ -125,13 +143,24 @@ function triggerDownload(dataUrl: string, filename: string): void {
   document.body.removeChild(link)
 }
 
-export async function exportCardToPng(
-  node: HTMLElement,
-  playerName: string,
-): Promise<ExportCardResult> {
-  const filename = sanitizeFilename(playerName)
+interface PreparedCapture {
+  exportWidth: number
+  exportHeight: number
+  exportOptions: {
+    width: number
+    height: number
+    pixelRatio: number
+    backgroundColor: string
+    style: Record<string, string>
+  }
+  replacedImagesCount: number
+  restore: () => void
+}
 
-  // Wait for Google Fonts (Cinzel, Barlow, Inter) before measuring & snapshotting
+async function prepareNodeForCapture(
+  node: HTMLElement,
+  backgroundColor: string,
+): Promise<PreparedCapture> {
   if (document.fonts?.ready) {
     await document.fonts.ready.catch(() => {})
   }
@@ -145,82 +174,46 @@ export async function exportCardToPng(
 
   let replacedImagesCount = 0
 
-  try {
-    // Resolve every image individually into an inline Data URL so accessible portraits
-    // (avatars + hero portraits) are preserved and only truly blocked images fall back.
-    await Promise.all(
-      images.map(async (img) => {
-        const activeSrc = img.currentSrc || img.getAttribute('src') || ''
-        if (!activeSrc || activeSrc.startsWith('data:')) return
+  await Promise.all(
+    images.map(async (img) => {
+      const activeSrc = img.currentSrc || img.getAttribute('src') || ''
+      if (!activeSrc || activeSrc.startsWith('data:')) return
 
-        const corsMirrorSrc = img.dataset.exportCorsSrc || ''
-        let inlinedDataUrl = await fetchImageAsDataUrl(activeSrc)
+      const corsMirrorSrc = img.dataset.exportCorsSrc || ''
+      let inlinedDataUrl = await fetchImageAsDataUrl(activeSrc)
 
-        if (!inlinedDataUrl && corsMirrorSrc && corsMirrorSrc !== activeSrc) {
-          inlinedDataUrl = await fetchImageAsDataUrl(corsMirrorSrc)
-        }
+      if (!inlinedDataUrl && corsMirrorSrc && corsMirrorSrc !== activeSrc) {
+        inlinedDataUrl = await fetchImageAsDataUrl(corsMirrorSrc)
+      }
 
-        if (inlinedDataUrl) {
-          img.removeAttribute('crossorigin')
-          img.src = inlinedDataUrl
-          await waitForImageReady(img)
-        } else {
-          const rect = img.getBoundingClientRect()
-          const initials =
-            img.dataset.exportFallback ||
-            (img.alt ? img.alt.trim().slice(0, 2) : 'D2')
-          img.removeAttribute('crossorigin')
-          img.src = createInitialsBadgeDataUrl(
-            initials,
-            rect.width,
-            rect.height,
-          )
-          await waitForImageReady(img)
-          replacedImagesCount += 1
-        }
-      }),
-    )
+      if (inlinedDataUrl) {
+        img.removeAttribute('crossorigin')
+        img.src = inlinedDataUrl
+        await waitForImageReady(img)
+      } else {
+        const rect = img.getBoundingClientRect()
+        const initials =
+          img.dataset.exportFallback ||
+          (img.alt ? img.alt.trim().slice(0, 2) : 'D2')
+        img.removeAttribute('crossorigin')
+        img.src = createInitialsBadgeDataUrl(initials, rect.width, rect.height)
+        await waitForImageReady(img)
+        replacedImagesCount += 1
+      }
+    }),
+  )
 
-    const rect = node.getBoundingClientRect()
-    const exportWidth = Math.max(Math.ceil(node.scrollWidth), Math.ceil(rect.width))
-    const exportHeight = Math.max(Math.ceil(node.scrollHeight), Math.ceil(rect.height))
+  const rect = node.getBoundingClientRect()
+  const exportWidth = Math.max(
+    Math.ceil(node.scrollWidth),
+    Math.ceil(rect.width),
+  )
+  const exportHeight = Math.max(
+    Math.ceil(node.scrollHeight),
+    Math.ceil(rect.height),
+  )
 
-    const exportOptions = {
-      width: exportWidth,
-      height: exportHeight,
-      pixelRatio: 2,
-      backgroundColor: '#0b0d11',
-      style: {
-        margin: '0',
-        transform: 'none',
-        maxWidth: 'none',
-        width: `${exportWidth}px`,
-        height: `${exportHeight}px`,
-        boxSizing: 'border-box',
-      },
-    }
-
-    let dataUrl: string
-    try {
-      dataUrl = await toPng(node, exportOptions)
-    } catch {
-      // Safety net if a browser blocks reading cross-origin @font-face stylesheet rules
-      dataUrl = await toPng(node, {
-        ...exportOptions,
-        skipFonts: true,
-      })
-    }
-
-    triggerDownload(dataUrl, filename)
-
-    return {
-      filename,
-      usedCorsFallback: replacedImagesCount > 0,
-      replacedImagesCount,
-      width: exportWidth,
-      height: exportHeight,
-    }
-  } finally {
+  const restore = () => {
     for (const item of originals) {
       if (item.src !== null) {
         item.img.setAttribute('src', item.src)
@@ -231,5 +224,113 @@ export async function exportCardToPng(
         item.img.removeAttribute('crossorigin')
       }
     }
+  }
+
+  return {
+    exportWidth,
+    exportHeight,
+    replacedImagesCount,
+    restore,
+    exportOptions: {
+      width: exportWidth,
+      height: exportHeight,
+      pixelRatio: 2,
+      backgroundColor,
+      style: {
+        margin: '0',
+        transform: 'none',
+        maxWidth: 'none',
+        width: `${exportWidth}px`,
+        height: `${exportHeight}px`,
+        boxSizing: 'border-box',
+      },
+    },
+  }
+}
+
+export async function exportCardToPng(
+  node: HTMLElement,
+  playerName: string,
+  backgroundColor = '#0b0d11',
+): Promise<ExportCardResult> {
+  const filename = sanitizeFilename(playerName)
+  const prepared = await prepareNodeForCapture(node, backgroundColor)
+
+  try {
+    let dataUrl: string
+    try {
+      dataUrl = await toPng(node, prepared.exportOptions)
+    } catch {
+      dataUrl = await toPng(node, {
+        ...prepared.exportOptions,
+        skipFonts: true,
+      })
+    }
+
+    triggerDownload(dataUrl, filename)
+
+    return {
+      filename,
+      usedCorsFallback: prepared.replacedImagesCount > 0,
+      replacedImagesCount: prepared.replacedImagesCount,
+      width: prepared.exportWidth,
+      height: prepared.exportHeight,
+    }
+  } finally {
+    prepared.restore()
+  }
+}
+
+export async function copyCardImageToClipboard(
+  node: HTMLElement,
+  backgroundColor = '#0b0d11',
+): Promise<CopyCardResult> {
+  if (
+    typeof navigator === 'undefined' ||
+    !navigator.clipboard ||
+    typeof navigator.clipboard.write !== 'function' ||
+    typeof ClipboardItem === 'undefined'
+  ) {
+    throw new ClipboardCopyError(
+      'UNSUPPORTED',
+      'Clipboard image copy is not supported in this browser. Use Download DotaFolio (PNG) instead.',
+    )
+  }
+
+  const prepared = await prepareNodeForCapture(node, backgroundColor)
+
+  let blob: Blob | null = null
+  try {
+    try {
+      blob = await toBlob(node, prepared.exportOptions)
+    } catch {
+      blob = await toBlob(node, {
+        ...prepared.exportOptions,
+        skipFonts: true,
+      })
+    }
+  } finally {
+    prepared.restore()
+  }
+
+  if (!blob) {
+    throw new ClipboardCopyError(
+      'RENDER_FAILED',
+      'Unable to render the PNG image. Use Download DotaFolio (PNG) instead.',
+    )
+  }
+
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+  } catch {
+    throw new ClipboardCopyError(
+      'DENIED',
+      'Clipboard access was blocked by your browser. Use Download DotaFolio (PNG) instead.',
+    )
+  }
+
+  return {
+    usedCorsFallback: prepared.replacedImagesCount > 0,
+    replacedImagesCount: prepared.replacedImagesCount,
   }
 }

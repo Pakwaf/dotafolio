@@ -2,7 +2,7 @@ const BASE_URL = 'https://api.opendota.com/api'
 const STEAM_CLOUDFLARE_CDN = 'https://cdn.cloudflare.steamstatic.com'
 const STEAM_AKAMAI_CDN = 'https://cdn.akamai.steamstatic.com'
 
-const CACHE_PREFIX = 'dotafolio_cache_v2:'
+const CACHE_PREFIX = 'dotafolio_cache_v3:'
 const STATIC_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
 const PLAYER_TTL_MS = 15 * 60 * 1000 // 15 minutes
 
@@ -31,10 +31,13 @@ export interface HeroStatRaw {
   icon?: string
 }
 
+export type PrimaryAttr = 'str' | 'agi' | 'int' | 'all'
+
 export interface HeroInfo {
   hero_id: number
   name: string
   localized_name: string
+  primary_attr: PrimaryAttr
   imgPath: string
   imgUrl: string
   fallbackImgUrl: string
@@ -301,10 +304,17 @@ export async function getHeroStats(
     const primaryImgUrl = buildSteamAssetUrl(cleanImgPath, STEAM_CLOUDFLARE_CDN)
     const fallbackImgUrl = buildSteamAssetUrl(cleanImgPath, STEAM_AKAMAI_CDN)
 
+    const rawAttr = (hero.primary_attr ?? '').toLowerCase()
+    const primaryAttr: PrimaryAttr =
+      rawAttr === 'str' || rawAttr === 'agi' || rawAttr === 'int' || rawAttr === 'all'
+        ? rawAttr
+        : 'all'
+
     heroMap[heroId] = {
       hero_id: heroId,
       name: hero.name,
       localized_name: hero.localized_name,
+      primary_attr: primaryAttr,
       imgPath: cleanImgPath,
       imgUrl: primaryImgUrl,
       fallbackImgUrl,

@@ -9,14 +9,22 @@ export interface CloudWord {
   weight: number // 0..1 normalized for proportional font sizing
 }
 
-export type SaltTone = 'zen' | 'honorable' | 'spicy' | 'saltmine'
+export type SaltTone =
+  | 'silent_gg'
+  | 'zen'
+  | 'honorable'
+  | 'spicy'
+  | 'tilted'
+  | 'saltmine'
 
 export interface SaltAnalysis {
   hasEnoughWords: boolean
+  isSilentGgOnly: boolean
   totalUsableWords: number
   cloudWords: CloudWord[]
   fairPlayHits: number
   saltyHits: number
+  reflexiveGgHits: number
   saltScore: number // 0..100
   saltTitle: string
   saltTone: SaltTone
@@ -33,96 +41,137 @@ export interface PlaystyleArchetype {
   matchesAnalyzed: number
 }
 
+const REFLEXIVE_GG_WORDS = new Set(['gg', 'ggwp'])
+
 const SHORT_GAMING_WORDS = new Set([
-  'gg',
   'wp',
-  'ez',
-  'ff',
-  'ty',
   'gl',
   'hf',
-  'bg',
+  'ty',
   'mb',
+  'gj',
+  'ez',
+  'ff',
+  'bg',
 ])
 
 const FAIR_PLAY_WORDS = new Set([
-  'gg',
   'wp',
-  'ggwp',
-  'ty',
   'gl',
   'hf',
   'glhf',
-  'nice',
-  'sorry',
-  'mb',
+  'ty',
   'thanks',
+  'thx',
+  'nice',
+  'mb',
+  'sorry',
+  'sry',
   'commend',
-  'bien',
-  'merci',
+  'wpall',
+  'gj',
+  'well',
+  'respect',
 ])
 
 const SALTY_WORDS = new Set([
   'ez',
-  'noob',
-  'report',
-  'ff',
-  'diff',
-  'lag',
   'end',
-  'trash',
+  'next',
   'afk',
-  'wtf',
+  'report',
+  'rep',
+  'diff',
+  'pause',
+  'ff',
+  'noob',
+  'trash',
+  'lag',
   'dog',
   'bot',
   'feeder',
+  'feed',
   'uninstall',
+  'wtf',
+  'idiot',
   'idiots',
+  'clown',
+  'avoid',
+  'grief',
+  'troll',
+  'cry',
+  'mad',
 ])
 
 const STOP_WORDS = new Set([
+  // Generic Dota & conversational noise
+  'game',
+  'games',
+  'guys',
+  'dota',
+  'good',
+  'play',
+  'playing',
+  'played',
+  'team',
+  'bro',
+  'man',
+  'just',
+  'like',
+  'one',
+  'all',
+  'get',
+  'win',
+  'lose',
+  'time',
+  'now',
+  'dont',
+  'cant',
+  'you',
+  'your',
+  'this',
+  'that',
+  'what',
+  'with',
+  'for',
+  'are',
+  'not',
+  'have',
+  'but',
+  'lol',
+  'haha',
+  'hahaha',
+  'lmao',
+  'yes',
+  'yeah',
+  'yep',
+  'nah',
+  'ok',
+  'okay',
   // Common English stopwords
   'the',
   'and',
-  'you',
-  'for',
-  'are',
-  'but',
-  'not',
-  'this',
-  'that',
-  'with',
-  'have',
   'from',
-  'your',
   'they',
   'was',
   'were',
   'can',
-  'all',
-  'just',
-  'like',
-  'what',
   'why',
   'who',
   'how',
   'its',
   'too',
   'out',
-  'one',
   'our',
   'his',
   'her',
   'she',
   'him',
-  'get',
   'got',
   'has',
   'had',
   'will',
   'would',
-  'dont',
-  'cant',
   'did',
   'does',
   'about',
@@ -134,6 +183,22 @@ const STOP_WORDS = new Set([
   'when',
   'where',
   'really',
+  'very',
+  'more',
+  'only',
+  'still',
+  'even',
+  'back',
+  'know',
+  'think',
+  'going',
+  'want',
+  'need',
+  'make',
+  'come',
+  'please',
+  'pls',
+  'plz',
   // Common French stopwords
   'les',
   'des',
@@ -177,9 +242,10 @@ function normalizeToken(raw: string): string {
     .replace(/^[^a-z0-9à-ÿ]+|[^a-z0-9à-ÿ]+$/gi, '')
 }
 
-function isUsableToken(token: string): boolean {
+function isUsableCloudToken(token: string): boolean {
   if (!token || token.length <= 1) return false
   if (/^\d+$/.test(token)) return false
+  if (REFLEXIVE_GG_WORDS.has(token)) return false
   if (SHORT_GAMING_WORDS.has(token)) return true
   if (token.length === 2) return false
   if (STOP_WORDS.has(token)) return false
@@ -193,14 +259,17 @@ function classifyWord(token: string): WordCategory {
 }
 
 function getSaltProfile(score: number): { title: string; tone: SaltTone } {
-  if (score < 20) {
+  if (score < 15) {
     return { title: 'Zen Monk', tone: 'zen' }
   }
-  if (score <= 45) {
+  if (score < 35) {
     return { title: 'Honorable Player', tone: 'honorable' }
   }
-  if (score <= 70) {
+  if (score < 55) {
     return { title: 'Getting Spicy', tone: 'spicy' }
+  }
+  if (score < 75) {
+    return { title: 'Tilted Veteran', tone: 'tilted' }
   }
   return { title: 'Certified Salt Mine', tone: 'saltmine' }
 }
@@ -284,27 +353,49 @@ export function analyzeSalt(
   myWordCounts: Record<string, number> | undefined,
   recentMatches: RecentMatch[],
 ): SaltAnalysis {
-  const aggregated = new Map<string, number>()
+  const cloudAggregated = new Map<string, number>()
+  let reflexiveGgHits = 0
+  let fairPlayHits = 0
+  let saltyHits = 0
 
   if (myWordCounts && typeof myWordCounts === 'object') {
     for (const [rawWord, rawCount] of Object.entries(myWordCounts)) {
       const count = Number(rawCount)
       if (!Number.isFinite(count) || count <= 0) continue
       const token = normalizeToken(rawWord)
-      if (!isUsableToken(token)) continue
-      aggregated.set(token, (aggregated.get(token) ?? 0) + count)
+      if (!token) continue
+
+      if (REFLEXIVE_GG_WORDS.has(token)) {
+        reflexiveGgHits += count
+        continue
+      }
+
+      if (FAIR_PLAY_WORDS.has(token)) {
+        fairPlayHits += count
+      } else if (SALTY_WORDS.has(token)) {
+        saltyHits += count
+      }
+
+      if (isUsableCloudToken(token)) {
+        cloudAggregated.set(token, (cloudAggregated.get(token) ?? 0) + count)
+      }
     }
   }
 
-  const usableEntries = [...aggregated.entries()].sort((a, b) => b[1] - a[1])
+  const usableEntries = [...cloudAggregated.entries()].sort((a, b) => b[1] - a[1])
+  const totalClassified = fairPlayHits + saltyHits
+  const hasClassifiedHits = totalClassified > 0
 
-  if (usableEntries.length < 3) {
+  // Purely silent / unparsed chat (no reflexive GGs and fewer than 3 meaningful words)
+  if (usableEntries.length < 3 && reflexiveGgHits === 0) {
     return {
       hasEnoughWords: false,
+      isSilentGgOnly: false,
       totalUsableWords: usableEntries.length,
       cloudWords: [],
       fairPlayHits: 0,
       saltyHits: 0,
+      reflexiveGgHits: 0,
       saltScore: 0,
       saltTitle: 'Radio Silence',
       saltTone: 'zen',
@@ -313,28 +404,13 @@ export function analyzeSalt(
     }
   }
 
-  let fairPlayHits = 0
-  let saltyHits = 0
-
-  for (const [word, count] of usableEntries) {
-    if (FAIR_PLAY_WORDS.has(word)) {
-      fairPlayHits += count
-    } else if (SALTY_WORDS.has(word)) {
-      saltyHits += count
-    }
-  }
-
-  const totalClassified = fairPlayHits + saltyHits
-  const hasClassifiedHits = totalClassified > 0
-  const saltScore = hasClassifiedHits
-    ? Math.round((saltyHits / totalClassified) * 100)
-    : 25
-
-  const { title: saltTitle, tone: saltTone } = getSaltProfile(saltScore)
+  // Only reflexive GG / GGWP without any sincere fair-play or salty signals
+  const isSilentGgOnly = !hasClassifiedHits && reflexiveGgHits > 0
 
   const topEntries = usableEntries.slice(0, 15)
-  const maxCount = topEntries[0][1]
-  const minCount = topEntries[topEntries.length - 1][1]
+  const maxCount = topEntries.length > 0 ? topEntries[0][1] : 1
+  const minCount =
+    topEntries.length > 0 ? topEntries[topEntries.length - 1][1] : 1
   const spread = Math.max(1, maxCount - minCount)
 
   const cloudWords: CloudWord[] = topEntries.map(([word, count]) => ({
@@ -344,12 +420,38 @@ export function analyzeSalt(
     weight: maxCount === minCount ? 0.5 : (count - minCount) / spread,
   }))
 
+  if (isSilentGgOnly) {
+    return {
+      hasEnoughWords: true,
+      isSilentGgOnly: true,
+      totalUsableWords: usableEntries.length,
+      cloudWords,
+      fairPlayHits: 0,
+      saltyHits: 0,
+      reflexiveGgHits,
+      saltScore: 0,
+      saltTitle: 'Silent GG-Only',
+      saltTone: 'silent_gg',
+      hasClassifiedHits: false,
+      fallbackArchetype:
+        cloudWords.length < 3 ? computeFallbackArchetype(recentMatches) : null,
+    }
+  }
+
+  const saltScore = hasClassifiedHits
+    ? Math.round((saltyHits / totalClassified) * 100)
+    : 20
+
+  const { title: saltTitle, tone: saltTone } = getSaltProfile(saltScore)
+
   return {
     hasEnoughWords: true,
+    isSilentGgOnly: false,
     totalUsableWords: usableEntries.length,
     cloudWords,
     fairPlayHits,
     saltyHits,
+    reflexiveGgHits,
     saltScore,
     saltTitle,
     saltTone,

@@ -1,13 +1,18 @@
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
+  Flame,
   Info,
   Lock,
   RefreshCw,
   Search,
   Shield,
+  Sparkles,
+  Trophy,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DotaFolioCard } from './components/DotaFolioCard'
@@ -22,7 +27,12 @@ import {
   type PlayerBundle,
   type SearchPlayerResult,
 } from './services/opendota'
-import { exportCardToPng } from './utils/exportCard'
+import {
+  ClipboardCopyError,
+  copyCardImageToClipboard,
+  exportCardToPng,
+} from './utils/exportCard'
+import { FACTION_THEMES, type FactionTheme } from './utils/playerProfile'
 
 function getInitials(name: string): string {
   const cleaned = name.trim()
@@ -112,6 +122,28 @@ function BundleSkeleton() {
   )
 }
 
+const FACTION_OPTIONS: Array<{
+  id: FactionTheme
+  label: string
+  activeClass: string
+}> = [
+  {
+    id: 'dire',
+    label: 'Dire',
+    activeClass: 'border-[#e34b35]/70 bg-[#c23c2a]/22 text-[#f6a59a]',
+  },
+  {
+    id: 'radiant',
+    label: 'Radiant',
+    activeClass: 'border-[#58a85c]/70 bg-[#58a85c]/20 text-[#97e29b]',
+  },
+  {
+    id: 'aegis',
+    label: 'Aegis',
+    activeClass: 'border-[#e5c57f]/70 bg-[#c8a45d]/22 text-[#f6dfa2]',
+  },
+]
+
 function App() {
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<SearchPlayerResult[]>([])
@@ -122,10 +154,13 @@ function App() {
   const [heroesMap, setHeroesMap] = useState<Record<number, HeroInfo>>({})
   const [bundle, setBundle] = useState<PlayerBundle | null>(null)
   const [activeAccountId, setActiveAccountId] = useState<number | null>(null)
+  const [factionTheme, setFactionTheme] = useState<FactionTheme>('dire')
 
   const [loadingProfile, setLoadingProfile] = useState(false)
   const [error, setError] = useState<OpenDotaError | null>(null)
   const [exportingPng, setExportingPng] = useState(false)
+  const [copyingImage, setCopyingImage] = useState(false)
+  const [copiedRecently, setCopiedRecently] = useState(false)
   const [exportNotice, setExportNotice] = useState<{
     type: 'success' | 'info' | 'error'
     message: string
@@ -134,6 +169,15 @@ function App() {
   const searchContainerRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
+  const copyFeedbackTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (copyFeedbackTimerRef.current !== null) {
+        window.clearTimeout(copyFeedbackTimerRef.current)
+      }
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -204,6 +248,7 @@ function App() {
       setDropdownOpen(false)
       setError(null)
       setExportNotice(null)
+      setCopiedRecently(false)
       setLoadingProfile(true)
       setActiveAccountId(accountId)
 
@@ -293,14 +338,15 @@ function App() {
   }
 
   const handleExportPng = async () => {
-    if (!cardRef.current || !bundle || exportingPng) return
+    if (!cardRef.current || !bundle || exportingPng || copyingImage) return
     setExportingPng(true)
     setExportNotice(null)
 
     try {
       const playerName =
         bundle.player.profile?.personaname || `player-${bundle.accountId}`
-      const result = await exportCardToPng(cardRef.current, playerName)
+      const bgColor = FACTION_THEMES[factionTheme].exportBg
+      const result = await exportCardToPng(cardRef.current, playerName, bgColor)
 
       if (result.usedCorsFallback) {
         setExportNotice({
@@ -324,6 +370,41 @@ function App() {
     }
   }
 
+  const handleCopyImage = async () => {
+    if (!cardRef.current || !bundle || copyingImage || exportingPng) return
+    setCopyingImage(true)
+    setExportNotice(null)
+
+    try {
+      const bgColor = FACTION_THEMES[factionTheme].exportBg
+      await copyCardImageToClipboard(cardRef.current, bgColor)
+      setCopiedRecently(true)
+      setExportNotice({
+        type: 'success',
+        message: 'Copied for Discord! Paste directly with Ctrl+V.',
+      })
+
+      if (copyFeedbackTimerRef.current !== null) {
+        window.clearTimeout(copyFeedbackTimerRef.current)
+      }
+      copyFeedbackTimerRef.current = window.setTimeout(() => {
+        setCopiedRecently(false)
+      }, 2500)
+    } catch (err) {
+      setCopiedRecently(false)
+      const message =
+        err instanceof ClipboardCopyError
+          ? err.message
+          : 'Clipboard copy failed in this browser. Please use Download DotaFolio (PNG) instead.'
+      setExportNotice({
+        type: 'info',
+        message,
+      })
+    } finally {
+      setCopyingImage(false)
+    }
+  }
+
   return (
     <div className="min-h-screen text-[#e6e2d8]">
       <div className="mx-auto flex max-w-6xl flex-col gap-7 px-4 py-8 sm:px-6 sm:py-11">
@@ -341,8 +422,9 @@ function App() {
             aria-hidden="true"
           />
           <p className="mt-3 max-w-xl text-sm text-[#a8a49a] sm:text-base">
-            Instant Dota 2 profile breakdown: signature heroes, squad synergy, and
-            all-chat salt index — no login or API key required.
+            Instant Dota 2 profile breakdown: signature heroes, Hero Pool DNA,
+            squad synergy, and true all-chat tilt index — no login or API key
+            required.
           </p>
         </header>
 
@@ -549,11 +631,57 @@ function App() {
         {/* Loading Skeleton */}
         {loadingProfile && <BundleSkeleton />}
 
-        {/* DotaFolio Card & Export Actions */}
+        {/* Faction Switcher + DotaFolio Card + Share/Export Bar (controls outside export ref) */}
         {!loadingProfile && bundle && (
-          <div className="flex flex-col items-center gap-4">
-            <DotaFolioCard ref={cardRef} bundle={bundle} heroesMap={heroesMap} />
+          <div className="flex flex-col items-center gap-3">
+            {/* Compact Faction Theme Switcher (outside cardRef) */}
+            <div className="mx-auto flex w-full max-w-[1040px] flex-wrap items-center justify-between gap-2 px-6 sm:px-8">
+              <span className="text-[11px] font-semibold tracking-[0.14em] text-[#8e8a80] uppercase">
+                Card Faction Theme
+              </span>
+              <div
+                className="inline-flex items-center gap-1.5 rounded-sm border border-white/10 bg-[#12151c] p-1"
+                role="radiogroup"
+                aria-label="Choose card faction theme"
+              >
+                {FACTION_OPTIONS.map((option) => {
+                  const isActive = factionTheme === option.id
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isActive}
+                      onClick={() => setFactionTheme(option.id)}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border px-3 py-1 font-display text-[11px] font-bold tracking-wider uppercase transition ${
+                        isActive
+                          ? option.activeClass
+                          : 'border-transparent text-[#9a968c] hover:bg-white/5 hover:text-[#e6e2d8]'
+                      }`}
+                    >
+                      {option.id === 'dire' ? (
+                        <Flame className="h-3 w-3" aria-hidden="true" />
+                      ) : option.id === 'radiant' ? (
+                        <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <Trophy className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      <span>{option.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
 
+            {/* Exportable DotaFolio Card */}
+            <DotaFolioCard
+              ref={cardRef}
+              bundle={bundle}
+              heroesMap={heroesMap}
+              factionTheme={factionTheme}
+            />
+
+            {/* Export & 1-Click Copy Actions (outside cardRef) */}
             <div className="mx-auto flex w-full max-w-[1040px] flex-col items-center gap-3 px-6 sm:flex-row sm:justify-between sm:px-8">
               <div className="min-h-6 flex-1" role="status" aria-live="polite">
                 {exportNotice && (
@@ -584,22 +712,51 @@ function App() {
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={handleExportPng}
-                disabled={exportingPng}
-                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-sm border border-[#c8a45d]/60 bg-gradient-to-b from-[#2a2419] to-[#1a1610] px-5 py-3 font-display text-xs font-bold tracking-[0.12em] text-[#e5c57f] uppercase shadow-lg transition hover:border-[#e5c57f] hover:brightness-115 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Download
-                  className={`h-4 w-4 ${exportingPng ? 'animate-bounce' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {exportingPng
-                    ? 'Generating PNG...'
-                    : 'Download DotaFolio (PNG)'}
-                </span>
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleCopyImage}
+                  disabled={copyingImage || exportingPng}
+                  className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-sm border px-4 py-3 font-display text-xs font-bold tracking-[0.12em] uppercase shadow-lg transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                    copiedRecently
+                      ? 'border-[#58a85c]/70 bg-[#58a85c]/20 text-[#9ae09e]'
+                      : 'border-white/20 bg-[#171b22] text-[#e6e2d8] hover:border-[#c8a45d]/60 hover:bg-[#1e232d]'
+                  }`}
+                >
+                  {copiedRecently ? (
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Copy
+                      className={`h-4 w-4 ${copyingImage ? 'animate-pulse' : ''}`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>
+                    {copyingImage
+                      ? 'Copying...'
+                      : copiedRecently
+                        ? 'Copied for Discord!'
+                        : 'Copy Image'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportPng}
+                  disabled={exportingPng || copyingImage}
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-sm border border-[#c8a45d]/60 bg-gradient-to-b from-[#2a2419] to-[#1a1610] px-5 py-3 font-display text-xs font-bold tracking-[0.12em] text-[#e5c57f] uppercase shadow-lg transition hover:border-[#e5c57f] hover:brightness-115 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Download
+                    className={`h-4 w-4 ${exportingPng ? 'animate-bounce' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {exportingPng
+                      ? 'Generating PNG...'
+                      : 'Download DotaFolio (PNG)'}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         )}
