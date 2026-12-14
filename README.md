@@ -1,5 +1,7 @@
 # DotaFolio — Squad Wrapped & Sel-O-Mètre Dota 2
 
+> **Démo en ligne (GitHub Pages)** : [https://pakwaf.github.io/dotafolio/](https://pakwaf.github.io/dotafolio/)
+
 **DotaFolio** est une application web 100 % côté client qui génère instantanément une carte récapitulative (*Squad Wrapped*) et une analyse d'ambiance all-chat (*Sel-O-Mètre*) pour n'importe quel joueur Dota 2 public, directement à partir de l'API publique **OpenDota** — sans création de compte ni clé API.
 
 ## Fonctionnalités
