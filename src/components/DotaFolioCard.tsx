@@ -15,6 +15,7 @@ import type {
   PlayerPeer,
   RecentMatch,
 } from '../services/opendota'
+import { SelOMetre } from './SelOMetre'
 
 export interface DotaFolioCardProps {
   bundle: PlayerBundle
@@ -503,6 +504,12 @@ export const DotaFolioCard = forwardRef<HTMLElement, DotaFolioCardProps>(
               </div>
             )}
           </section>
+
+          {/* 4. Sel-O-Mètre */}
+          <SelOMetre
+            wordcloud={bundle.wordcloud}
+            recentMatches={bundle.recentMatches}
+          />
         </div>
       </article>
     )
