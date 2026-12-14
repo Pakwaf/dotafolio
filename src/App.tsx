@@ -5,10 +5,9 @@ import {
   RefreshCw,
   Search,
   Sparkles,
-  Swords,
-  Users,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { DotaFolioCard } from './components/DotaFolioCard'
 import {
   getDemoProPlayers,
   getHeroStats,
@@ -123,6 +122,7 @@ function App() {
 
   const searchContainerRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  const cardRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -273,20 +273,16 @@ function App() {
     }
   }
 
-  const totalGames = bundle ? bundle.wl.win + bundle.wl.lose : 0
-  const winrate =
-    bundle && totalGames > 0 ? ((bundle.wl.win / totalGames) * 100).toFixed(1) : '0.0'
-
   return (
-    <div className="min-h-screen bg-[#090d16] text-slate-100">
+    <div className="min-h-screen text-slate-100">
       <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
         {/* Header */}
         <header className="flex flex-col items-center text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-1 text-xs font-medium text-emerald-300">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-3.5 py-1 font-display text-xs font-medium text-emerald-300">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Squad Wrapped &amp; Sel-O-Mètre • API OpenDota</span>
           </div>
-          <h1 className="mt-4 text-4xl font-bold tracking-tight text-white sm:text-5xl">
+          <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-white sm:text-5xl">
             Dota<span className="text-emerald-400">Folio</span>
           </h1>
           <p className="mt-2 max-w-xl text-sm text-slate-400 sm:text-base">
@@ -492,65 +488,9 @@ function App() {
         {/* Loading Skeleton */}
         {loadingProfile && <BundleSkeleton />}
 
-        {/* Loaded Profile Preview (replaced by full DotaFolioCard in Jalon 2) */}
+        {/* DotaFolio Card */}
         {!loadingProfile && bundle && (
-          <section className="mx-auto w-full max-w-4xl rounded-3xl border border-white/15 bg-white/[0.04] p-6 backdrop-blur-md">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-              <div className="flex items-center gap-3">
-                <SuggestionAvatar
-                  src={bundle.player.profile?.avatarfull ?? null}
-                  name={bundle.player.profile?.personaname ?? 'Joueur'}
-                />
-                <div>
-                  <h2 className="text-xl font-bold text-white">
-                    {bundle.player.profile?.personaname}
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    ID {bundle.accountId} •{' '}
-                    {bundle.fromCache ? 'Depuis le cache local (15 min)' : 'Données fraîches API'}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 text-sm">
-                <span className="rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-3 py-1.5 font-semibold text-emerald-300">
-                  {winrate}% WR ({bundle.wl.win}V - {bundle.wl.lose}D)
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-                <p className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <Swords className="h-3.5 w-3.5 text-cyan-300" />
-                  Héros chargés
-                </p>
-                <p className="mt-1 text-lg font-semibold text-white">
-                  {bundle.heroes.length}{' '}
-                  <span className="text-xs font-normal text-slate-400">
-                    / {Object.keys(heroesMap).length} référencés
-                  </span>
-                </p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-                <p className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <Users className="h-3.5 w-3.5 text-emerald-300" />
-                  Coéquipiers (Peers)
-                </p>
-                <p className="mt-1 text-lg font-semibold text-white">
-                  {bundle.peers.length}
-                </p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
-                <p className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <Clock className="h-3.5 w-3.5 text-rose-300" />
-                  Matchs récents
-                </p>
-                <p className="mt-1 text-lg font-semibold text-white">
-                  {bundle.recentMatches.length}
-                </p>
-              </div>
-            </div>
-          </section>
+          <DotaFolioCard ref={cardRef} bundle={bundle} heroesMap={heroesMap} />
         )}
 
         {/* Empty State */}
